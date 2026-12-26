@@ -162,10 +162,13 @@ function tidy(s){return s.replace(/[\uE000-\uF8FF]/g,' ').replace(/[,.!~()\[\]:+
 function catOf(memo,raw,learn){const q=squash(memo);
  let best=null;for(const{k,c}of learn)if(q.includes(k)&&(!best||k.length>best.k.length))best={k,c};if(best)return best.c;
  if(/대출이자/.test(q))return'주거·통신';
- if(/월급(?!날)|급여|보너스|상여|환급|환불|배당|알바비|캐시백|부수입|수입|이자|벌었|팔았|중고판매|당근판매/.test(q+squash(raw))||/^\s*\+/.test(raw)||/(용돈|세뱃돈|축의금).*(받|들어)/.test(raw))return'수입';
+ if(/월급(?!날)|급여|보너스|상여|환급|환불|배당|알바비|캐시백|부수입|이자|벌었|팔았|중고판매|당근판매/.test(q+squash(raw))||/수입$/.test(q)||/^\s*\+/.test(raw)||/(용돈|세뱃돈|축의금).*(받|들어)/.test(raw))return'수입';
  let hit=null;const ws=memo.toLowerCase().split(' ');for(const[k,c]of KW){if(!(k.length<2?ws.includes(k):k.length>3?q.includes(k):ws.some(w=>w.includes(k))))continue;const i=q.lastIndexOf(k);const e=i+k.length;if(!hit||k.length>hit.l||(k.length===hit.l&&e>hit.e))hit={l:k.length,e,c}}
  if(hit)return hit.c;return /받았|받음|들어왔|들어옴|입금/.test(raw)?'수입':'기타'}
-function parse(text,now,learn=[]){
+function pick(seg,names){for(const[n,c,bare]of[...names].sort((a,b)=>b[0].length-a[0].length)){const q=n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s*'),m=seg.match(new RegExp('(^|[\\s\\uE000-\\uF8FF])'+q+'\\s?(?:카테고리)?(?:으로|로)(?=\\s|$)','i'));if(m)return[seg.replace(m[0],m[1]+' '),c];
+ if(!bare||c==='수입'||c==='기타')continue;const E='[\\s\\uE000-\\uF8FF]*',b=seg.match(new RegExp('^('+E+')\\[?'+q+'\\]?\\s?[:\\-]?(?=\\s|$|(?<=[:\\]\\-]))','i'))||seg.match(new RegExp('(\\s)'+q+'(?='+E+'$)','i'));
+ if(b){const rest=seg.slice(0,b.index)+b[1]+' '+seg.slice(b.index+b[0].length);if(tidy(rest))return[rest,c]}}return[seg,null]}
+function parse(text,now,learn=[],names=[]){
  if(/Web발신|승인|일시불/.test(text))text=text.replace(/(누적|잔액|한도)\D{0,4}[\d,]+원?/g,' ').replace(/\[Web발신\]|\d{1,2}:\d{2}|\S*\*\S*|\S*카드\S*|승인|일시불|\d+개월|님/g,' ').replace(/\s+/g,' ');
  let[s,ds]=markDates(text,now);const out=[];let cur=iso(now),hold='';
  const bits=s.split(/\n|;|,(?!\d{3}(?!\d))|\s\/\s|\s그리고\s/).map(x=>x.trim()).filter(Boolean);
@@ -178,8 +181,8 @@ function parse(text,now,learn=[]){
    const seg=lead?(i?'':b.slice(0,m.index))+' '+b.slice(end+cut,nx):b.slice(pv,m.index)+(i===ms.length-1?' '+b.slice(end+cut):'');
    const dm=seg.match(/[\uE000-\uF8FF]/);if(dm)cur=ds[dm[0].charCodeAt(0)-0xE000];
    const amount=won(m[0])*k;if(!(amount>0&&amount<1e11))return;
-   const memo=tidy(seg).slice(0,80),cat=catOf(memo,seg,learn);out.push({date:cur,amount,memo:memo||cat,cat})})}
- if(hold&&out.length){const o=out[out.length-1],h=tidy(hold);if(h){o.memo=o.memo===o.cat?h:o.memo+' '+h;o.cat=catOf(o.memo,hold,learn)}}
+   const[sg,pc]=pick(seg,names),memo=tidy(sg).slice(0,80),cat=pc||catOf(memo,sg,learn);out.push({date:cur,amount,memo:memo||cat,cat,...(pc&&{pc:1})})})}
+ if(hold&&out.length){const o=out[out.length-1],[hs,hc]=pick(hold,names),h=tidy(hs);if(hc){o.cat=hc;o.pc=1}if(h){o.memo=o.memo===o.cat?h:o.memo+' '+h;if(!o.pc)o.cat=catOf(o.memo,hold,learn)}}
  return out}
 /*END*/
 </script>
@@ -332,7 +335,7 @@ async function send(){const t=$('say').value.trim();if(!t)return;$('say').value=
   if(/^(방금\s?거?\s?)?(취소|지워|삭제)\S*$/.test(t)){if(!last.length)return say('취소할 최근 기록이 없어요. 내역 탭에서 기록을 눌러 지울 수 있어요.');await undo(last);return say('방금 기록을 취소했어요.')}
   if(/승인\s?취소|취소\s?승인/.test(t))return say('승인 취소 문자예요. 원래 결제 기록을 내역 탭에서 지워 주세요.');
   if(/^카테고리\s?(편집|수정|관리|설정|변경|추가|삭제)\S*$/.test(t)){manage();return}
-  const items=parse(t,new Date(),[...S.learn,...S.list.filter(c=>!DEF.includes(c)).map(c=>({k:squash(c),c}))]);for(const e of items)e.cat=mapCat(e.cat);
+  const items=parse(t,new Date(),[...S.learn,...S.list.filter(c=>!DEF.includes(c)).map(c=>({k:squash(c),c}))],allCats().flatMap(c=>[...new Set([c,...c.split('·')])].map(n=>[n,c,n===c])));for(const e of items)e.cat=mapCat(e.cat);
   if(/예산/.test(t)&&items.length===1){S.budget=items[0].amount;await saveSet();draw();return say(`한 달 예산을 ${fmt(S.budget)}원으로 정했어요. 내역 탭에 남은 금액이 보여요.`)}
   if(!items.length){if(/얼마|합계|총|통계|내역/.test(t))return await ask(t);back();return say(/달러|엔화|유로|\$/.test(t)?'원화 금액으로 적어 주세요. 예: 해외직구 3만원':'금액을 못 찾았어요. "커피 4500원"처럼 금액을 같이 적어 주세요.')}
   const done=[];try{for(const e of items)done.push(await put(e))}finally{if(done.length){last=done.map(e=>e.id);card(done)}}
