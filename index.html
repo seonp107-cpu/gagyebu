@@ -96,7 +96,8 @@ dialog{border:0;border-radius:32px;background:var(--card);color:var(--ink);paddi
 dialog::backdrop{background:#0008}dialog h2{margin:0 0 12px;font-size:24px}
 dialog label{display:block;font-size:14px;color:var(--mute);margin-bottom:10px}
 dialog input,dialog select{display:block;width:100%;height:48px;border:0;border-radius:16px;background:light-dark(#efede9,#2b2a28);color:var(--ink);padding:0 14px;font-size:17px;margin-top:4px}
-#ea{font-size:24px;font-weight:700}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#ea{font-size:24px;font-weight:700}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#ed{-webkit-appearance:none;appearance:none;display:flex;align-items:center;min-width:0;max-width:100%;text-align:left}#ed::-webkit-date-and-time-value{margin:0;text-align:left;height:48px;line-height:48px}
 .bt{display:flex;gap:8px;margin-top:6px}.bt .go{background:var(--ink);color:var(--bg);flex:1}.bt .pill:not(.go){background:var(--off)}
 .cr{display:flex;gap:8px;align-items:center;margin-bottom:8px}.cr input{flex:1;margin:0}.cr button{flex:none;min-width:64px;min-height:48px;border-radius:16px;background:var(--off);font-weight:600;font-size:15px;padding:0 12px}.cr .hot{background:var(--hot);color:#151413}
 #cd p{font-size:15px;color:var(--mute);margin:0 0 12px}#cd #cm{color:var(--ink);font-weight:600;position:sticky;top:-22px;background:var(--card);padding:10px 0;margin:0}#cm:empty{display:none}
@@ -139,6 +140,12 @@ const N='\\d[\\d,]*(?:\\.\\d+)?',U='[십백천만억]',G=`(?:${N}|[일이삼사�
  AF='(?=$|[^가-힣]|에|어치|씩|짜리|으로|을|이|은|정도|쯤|주고|냈|썼|씀|결제|들|하|나|입금|지출|충전|줬|받|벌|벎)',
  STRONG=new RegExp(`(?<![\\dA-Za-z.,])${N}\\s?${U}+(?:\\s?${G})*(?:\\s?\\d[\\d,]{2,})?(?:\\s?원|${AF})|(?:₩\\s?)${N}|(?<![\\dA-Za-z.,])${N}\\s?원|(?<![가-힣])[일이삼사오육칠팔구십백천만억]+(?:\\s[일이삼사오육칠팔구십백천]+)?원${AF}`,'g'),
  WEAK=/(?<![\d.,A-Za-z\-])(?:\d{1,3}(?:,\d{3})+|\d{3,9})(?![\d.,]*[\dA-Za-z가-힣])/g;
+/* 가격+가격+가격 → 합산. 단위 없는 숫자는 세 자리부터(1+1 행사 제외) */
+const PR=`(?:(?:₩\\s?)?${N}\\s?${U}+(?:\\s?${G})*(?:\\s?\\d[\\d,]{2,})?(?:\\s?원)?|(?:₩\\s?)?${N}\\s?원|₩\\s?${N}|\\d{1,3}(?:,\\d{3})+|\\d{3,9}|(?=[일이삼사오육칠팔구]*${U})[일이삼사오육칠팔구십백천만억]+(?:\\s?원)?)`,
+ TM=`${PR}(?:\\s*[xX×*]\\s*\\d{1,3}(?!\\d)(?:개|잔|명|번|장|병|권|그릇|인분|회)?)?`,
+ SUM=new RegExp(`(?<![\\d.,A-Za-z가-힣\\-])${TM}(?:\\s*[+＋]\\s*${TM})+(?![\\d.,]*[\\dA-Za-z])${AF}(?:\\s*=(?:\\s*${PR}(?![\\d.,]*\\d)${AF})?)?`,'g');
+function addUp(s){return s.replace(SUM,(a,i,all)=>{let t=0;for(const x of a.split('=')[0].split(/[+＋]/)){const[p,k]=x.split(/[xX×*]/);t+=won(p)*(k?parseInt(k):1)}
+ return t+(/[₩원십백천만억]/.test(a)||/^[가-힣]/.test(all.slice(i+a.length))?'원':'')})}
 function won(s){const D='일이삼사오육칠팔구',Q={십:10,백:100,천:1000},L={만:1e4,억:1e8};let t=0,sec=0,n=null;
  for(const m of s.replace(/[,₩\s원]/g,x=>x===' '?' ':'').matchAll(/\d+(?:\.\d+)?|[가-힣]/g)){const c=m[0];
   if(/\d/.test(c))n=+c;else if(D.includes(c))n=D.indexOf(c)+1;else if(Q[c]){sec+=(n??1)*Q[c];n=null}else if(L[c]){t+=((sec+(n??0))||1)*L[c];sec=0;n=null}}
@@ -170,7 +177,7 @@ function pick(seg,names){for(const[n,c,bare]of[...names].sort((a,b)=>b[0].length
  if(b){const rest=seg.slice(0,b.index)+b[1]+' '+seg.slice(b.index+b[0].length);if(tidy(rest))return[rest,c]}}return[seg,null]}
 function parse(text,now,learn=[],names=[]){
  if(/Web발신|승인|일시불/.test(text))text=text.replace(/(누적|잔액|한도)\D{0,4}[\d,]+원?/g,' ').replace(/\[Web발신\]|\d{1,2}:\d{2}|\S*\*\S*|\S*카드\S*|승인|일시불|\d+개월|님/g,' ').replace(/\s+/g,' ');
- let[s,ds]=markDates(text,now);const out=[];let cur=iso(now),hold='';
+ let[s,ds]=markDates(text,now);s=addUp(s);const out=[];let cur=iso(now),hold='';
  const bits=s.split(/\n|;|,(?!\d{3}(?!\d))|\s\/\s|\s그리고\s/).map(x=>x.trim()).filter(Boolean);
  for(const b0 of bits){const b=hold?hold+' '+b0:b0;let ms=[...b.matchAll(STRONG)];if(!ms.length)ms=[...b.matchAll(WEAK)];
   if(!ms.length){hold=b;continue}hold='';
@@ -178,7 +185,7 @@ function parse(text,now,learn=[],names=[]){
   ms.forEach((m,i)=>{const end=m.index+m[0].length,nx=ms[i+1]?.index??b.length,pv=i?ms[i-1].index+ms[i-1][0].length:0;
    let tail=b.slice(end,nx),x=tail.match(/^\s*(?:씩|x|×|\*)\s*(\d{1,3})\s*(?:개|잔|명|번|장|병|권|그릇|인분|회)?(?:\s|$)/),k=1,cut=0;
    if(x){k=+x[1];cut=x[0].length}else if(/^\s*씩/.test(tail)){const y=b.slice(pv,m.index).match(/(\d{1,3})\s*(?:개|잔|번|장|병|권|그릇|인분|회)/);if(y)k=+y[1]}
-   const seg=lead?(i?'':b.slice(0,m.index))+' '+b.slice(end+cut,nx):b.slice(pv,m.index)+(i===ms.length-1?' '+b.slice(end+cut):'');
+   const seg=lead?(i?'':b.slice(0,m.index))+' '+b.slice(end+cut,nx):(i?b.slice(pv,m.index).replace(/^\s*[+＋]/,' '):b.slice(0,m.index))+(i===ms.length-1?' '+b.slice(end+cut):'');
    const dm=seg.match(/[\uE000-\uF8FF]/);if(dm)cur=ds[dm[0].charCodeAt(0)-0xE000];
    const amount=won(m[0])*k;if(!(amount>0&&amount<1e11))return;
    const[sg,pc]=pick(seg,names),memo=tidy(sg).slice(0,80),cat=pc||catOf(memo,sg,learn);out.push({date:cur,amount,memo:memo||cat,cat,...(pc&&{pc:1})})})}
