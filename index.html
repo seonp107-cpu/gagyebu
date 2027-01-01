@@ -86,6 +86,7 @@ section h2{font-size:18px;margin:0;line-height:1.3}
  <div id="mon"><h1 id="ttl"></h1><button id="now">오늘</button><button id="prev" aria-label="이전 달"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M13 3l-7 7 7 7"/></svg></button><button id="next" aria-label="다음 달"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 3l7 7-7 7"/></svg></button></div>
  <button id="fl" hidden></button><div id="cal"></div>
  <section><div class="hd"><h2 id="dh"></h2><button id="add">+ 추가</button></div><div id="list"></div></section>
+ <section id="hal" hidden><h2>할부</h2><p id="hs"></p><div id="hl"></div></section>
  <section><div class="hd"><h2 id="mh"></h2><button id="csv" hidden>CSV 저장</button></div><div id="tot"></div><p id="note"></p><div id="cats"></div><button class="pill" id="mng">카테고리 편집</button><div class="bk"><button class="pill" id="bsave">백업 파일 저장</button><button class="pill" id="bload">백업 불러오기</button></div><input id="bf" type="file" accept=".json,application/json" hidden><p id="bm" role="status">기록은 이 기기의 브라우저에만 저장돼요. 가끔 백업해 두세요.</p></section>
 </main>
 
@@ -102,15 +103,22 @@ dialog input,dialog select{display:block;width:100%;height:48px;border:0;border-
 .bt{display:flex;gap:8px;margin-top:6px}.bt .go{background:var(--ink);color:var(--bg);flex:1}.bt .pill:not(.go){background:var(--off)}
 .cr{display:flex;gap:8px;align-items:center;margin-bottom:8px}.cr input{flex:1;margin:0}.cr button{flex:none;min-width:64px;min-height:48px;border-radius:16px;background:var(--off);font-weight:600;font-size:15px;padding:0 12px}.cr .hot{background:var(--hot);color:#151413}
 #cd p{font-size:15px;color:var(--mute);margin:0 0 12px}#cd #cm{color:var(--ink);font-weight:600;position:sticky;top:-22px;background:var(--card);padding:10px 0;margin:0}#cm:empty{display:none}
+#pv{margin:-2px 0 10px;font-size:15px;color:var(--ink);font-weight:600}#pv:empty{display:none}#pay{background:var(--off);width:100%;margin:0 0 8px}
+#hal .pl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;padding:12px 0;border-top:2px dotted var(--line)}
+#hal .pl b{font-weight:650}#hal .pl strong{text-align:right;font-size:18px;letter-spacing:-.02em;white-space:nowrap}#hal .pl span{font-size:14px;color:var(--mute)}#hal .pl span+span{text-align:right}
+#hal em{grid-column:1/-1;height:10px;margin-top:6px;border-radius:5px;background:var(--off);overflow:hidden}#hal em::before{content:"";display:block;height:100%;width:var(--w);background:var(--hot)}
+#hs{margin:2px 0 10px;font-size:15px;color:var(--mute)}
 #err{color:light-dark(#b32d00,#ff9a66);margin:0 0 8px;font-size:15px}
 </style>
 <nav role="tablist"><button id="t1" role="tab" aria-selected="true" aria-controls="chat"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M11 3c5 0 8.500 3 8.500 7.300s-3.500 7.300-8.500 7.300c-1 0-2-.1-2.900-.4L4 19l.9-3.600C3.400 14 2.500 12.300 2.500 10.300 2.500 6 6 3 11 3z"/></svg>채팅</button><button id="t2" role="tab" aria-selected="false" aria-controls="hist"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4.500" width="16" height="14.500" rx="4"/><path d="M3 9.500h16M7.500 2.500v3M14.500 2.500v3"/></svg>내역</button></nav>
 <dialog id="dlg" aria-labelledby="et"><form id="ef" method="dialog"><h2 id="et">기록 수정</h2>
-<label>금액<input id="ea" inputmode="numeric" autocomplete="off"></label>
+<label><span id="eat">금액</span><input id="ea" inputmode="numeric" autocomplete="off"></label>
 <label>내용<input id="em" autocomplete="off" maxlength="80"></label>
 <div class="two"><label>날짜<input id="ed" type="date"></label><label>카테고리<select id="ec"></select></label></div>
+<label>결제<select id="ek"></select></label><p id="pv"></p>
 <label id="nl" hidden>새 카테고리 이름<input id="en" maxlength="12"></label>
 <p id="err" role="alert" hidden></p>
+<button class="pill" type="button" id="pay" hidden></button>
 <div class="bt"><button class="pill" type="button" id="del">삭제</button><button class="pill" type="button" id="no">닫기</button><button class="pill go">저장</button></div></form></dialog>
 <dialog id="cd" aria-labelledby="ct"><h2 id="ct">카테고리 편집</h2><p>이름을 바꾸면 지난 기록에도 함께 바뀌어요. 기타와 수입은 기본으로 남아 있어요.</p>
 <form class="cr" id="cf"><input id="cn" maxlength="12" autocomplete="off" placeholder="새 카테고리" aria-label="새 카테고리 이름"><button class="hot">추가</button></form>
@@ -166,7 +174,11 @@ function markDates(s,now){const ds=[],put=d=>{ds.push(iso(d));return ' '+String.
  .replace(/그끄저께|엊그저께|엊그제|그저께|그제|어젯밤|어제|오늘|내일/g,a=>' '+put(plus(now,{그끄저께:-3,엊그저께:-2,엊그제:-2,그저께:-2,그제:-2,어젯밤:-1,어제:-1,오늘:0,내일:1}[a])));
  return[s,ds]}
 const FILL=/^(썼.*|씀|냈.*|냄|샀.*|삼|결제.*|먹었.*|먹음|지출|나갔.*|나감|들었.*|했.*|함|원|정도|쯤|에|주고|어치|으로|을|를|이|은|씩|짜리|탔.*|탐|마셨.*|마심|받았.*|받음|들어왔.*|들어옴|벌었.*|줬.*|줌|기록|추가|보냈.*|보냄|하고|그리고|나는|나)$/;
-function tidy(s){return s.replace(/[\uE000-\uF8FF]/g,' ').replace(/[,.!~()\[\]:+]+/g,' ').split(/\s+/).filter(w=>w&&!FILL.test(w)).map(w=>w.replace(/(에서|한테서|한테)$/,'').replace(/(?<=..)으로$/,'').replace(/(?<=..)[을를]$/,'')).filter(Boolean).join(' ')}
+/* 할부: "12개월 할부", "할부 3개월", "6개월 무이자", 카드 문자의 "03개월"을 표시 글자로 바꿔 두고 금액과 짝짓는다 */
+const HN='(\\d{1,2}|[이삼사오육칠팔구십]{1,3}|두|세|네|다섯|여섯)\\s?(?:개월|달|회|번)',HR=new RegExp(`(?:무이자\\s*)?할부(?:로)?\\s*(?<![\\d])${HN}(?:으로|로)?|(?<![\\d가-힣])${HN}\\s*(?:간|동안)?\\s*(?:무이자\\s*)?할부(?:으로|로)?|무이자\\s*${HN}(?:으로|로)?|(?<![\\d가-힣])${HN}\\s*무이자(?:로)?`,'g');
+function markInst(t,sms){const ns=[],put=(all,x)=>{const n={두:2,세:3,네:4,다섯:5,여섯:6}[x]||(/\d/.test(x)?+x:won(x));if(!(n>=2&&n<=60)||ns.length>30)return all;ns.push(n);return' '+String.fromCharCode(0xFDD0+ns.length-1)+' '};
+ t=t.replace(HR,(a,...g)=>put(a,g.slice(0,4).find(Boolean)));if(sms&&!ns.length)t=t.replace(/(?<!\d)0?(\d{1,2})\s?개월/,put);return[t,ns]}
+function tidy(s){return s.replace(/[\uE000-\uF8FF\uFDD0-\uFDEF]/g,' ').replace(/[,.!~()\[\]:+]+/g,' ').split(/\s+/).filter(w=>w&&!FILL.test(w)).map(w=>w.replace(/(에서|한테서|한테)$/,'').replace(/(?<=..)으로$/,'').replace(/(?<=..)[을를]$/,'')).filter(Boolean).join(' ')}
 function catOf(memo,raw,learn){const q=squash(memo);
  let best=null;for(const{k,c}of learn)if(q.includes(k)&&(!best||k.length>best.k.length))best={k,c};if(best)return best.c;
  if(/대출이자/.test(q))return'주거·통신';
@@ -177,8 +189,9 @@ function pick(seg,names){for(const[n,c,bare]of[...names].sort((a,b)=>b[0].length
  if(!bare||c==='수입'||c==='기타')continue;const E='[\\s\\uE000-\\uF8FF]*',b=seg.match(new RegExp('^('+E+')\\[?'+q+'\\]?\\s?[:\\-]?(?=\\s|$|(?<=[:\\]\\-]))','i'))||seg.match(new RegExp('(\\s)'+q+'(?='+E+'$)','i'));
  if(b){const rest=seg.slice(0,b.index)+b[1]+' '+seg.slice(b.index+b[0].length);if(tidy(rest))return[rest,c]}}return[seg,null]}
 function parse(text,now,learn=[],names=[]){
- if(/Web발신|승인|일시불/.test(text))text=text.replace(/(누적|잔액|한도)\D{0,4}[\d,]+원?/g,' ').replace(/\[Web발신\]|\d{1,2}:\d{2}|\S*\*\S*|\S*카드\S*|승인|일시불|\d+개월|님/g,' ').replace(/\s+/g,' ');
- let[s,ds]=markDates(text,now);s=addUp(s);const out=[];let cur=iso(now),hold='';
+ const sms=/Web발신|승인|일시불/.test(text);let ns;[text,ns]=markInst(text,sms);
+ if(sms)text=text.replace(/(누적|잔액|한도)\D{0,4}[\d,]+원?/g,' ').replace(/\[Web발신\]|\d{1,2}:\d{2}|\S*\*\S*|\S*카드\S*|승인|일시불|\d+개월|님/g,' ').replace(/\s+/g,' ');
+ let[s,ds]=markDates(text,now);if(ns.length)s=s.replace(/(?:매월|매달|한\s?달에?|(?<![가-힣\d])월)\s*(?=\d)/g,' \uFDEF ');s=addUp(s);const out=[];let cur=iso(now),hold='';
  const bits=s.split(/\n|;|,(?!\d{3}(?!\d))|\s\/\s|\s그리고\s/).map(x=>x.trim()).filter(Boolean);
  for(const b0 of bits){const b=hold?hold+' '+b0:b0;let ms=[...b.matchAll(STRONG)];if(!ms.length)ms=[...b.matchAll(WEAK)];
   if(!ms.length){hold=b;continue}hold='';
@@ -188,8 +201,12 @@ function parse(text,now,learn=[],names=[]){
    if(x){k=+x[1];cut=x[0].length}else if(/^\s*씩/.test(tail)){const y=b.slice(pv,m.index).match(/(\d{1,3})\s*(?:개|잔|번|장|병|권|그릇|인분|회)/);if(y)k=+y[1]}
    const seg=lead?(i?'':b.slice(0,m.index))+' '+b.slice(end+cut,nx):(i?b.slice(pv,m.index).replace(/^\s*[+＋]/,' '):b.slice(0,m.index))+(i===ms.length-1?' '+b.slice(end+cut):'');
    const dm=seg.match(/[\uE000-\uF8FF]/);if(dm)cur=ds[dm[0].charCodeAt(0)-0xE000];
-   const amount=won(m[0])*k;if(!(amount>0&&amount<1e11))return;
-   const[sg,pc]=pick(seg,names),memo=tidy(sg).slice(0,80),cat=pc||catOf(memo,sg,learn);out.push({date:cur,amount,memo:memo||cat,cat,...(pc&&{pc:1})})})}
+   let amount=won(m[0])*k;
+   /* 금액 바로 뒤의 할부는 이 금액의 것, 다음 금액 앞에서는 건너뛴다 */
+   const T=/[\uFDD0-\uFDEE]/,own=(tail.replace(/^\s*씩/,'').match(/^\s*([\uFDD0-\uFDEE])/)||[])[1]||((i&&!lead?seg.replace(/^\s*(?:씩)?\s*[\uFDD0-\uFDEE]/,' '):seg).match(T)||[])[0],inst=own?ns[own.charCodeAt(0)-0xFDD0]:0;
+   if(inst&&(seg.includes('\uFDEF')||/^\s*씩/.test(tail)))amount*=inst;
+   if(!(amount>0&&amount<1e11))return;
+   const[sg,pc]=pick(seg,names),memo=tidy(sg).slice(0,80),cat=pc||catOf(memo,sg,learn);out.push({date:cur,amount,memo:memo||cat,cat,...(pc&&{pc:1}),...(inst&&cat!=='수입'&&{inst})})})}
  if(hold&&out.length){const o=out[out.length-1],[hs,hc]=pick(hold,names),h=tidy(hs);if(hc){o.cat=hc;o.pc=1}if(h){o.memo=o.memo===o.cat?h:o.memo+' '+h;if(!o.pc)o.cat=catOf(o.memo,hold,learn)}}
  return out}
 /*END*/
@@ -222,7 +239,7 @@ isIn=e=>e.cat==='수입',sum=a=>a.reduce((t,e)=>t+e.amount,0),outs=a=>a.filter(e
 nice=s=>{const d=toD(s);return`${d.getMonth()+1}월 ${d.getDate()}일 (${WD[d.getDay()]})`},today=()=>iso(new Date()),
 sh=n=>{const c=(v,u)=>(v>=10?Math.round(v):+v.toFixed(1))+u;return n>=1e8?c(n/1e8,'억'):n>=1e4?c(n/1e4,'만'):fmt(n)},
 signed=e=>(isIn(e)?'+':'')+fmt(e.amount)+'원';
-let col=null,state='wait',DEF=Object.keys(CATS).filter(c=>c!=='수입'&&c!=='기타'),S={learn:[],list:[...DEF],map:[],budget:0},setOk=false,rows=[],prevRows=[],sel=today(),ym=sel.slice(0,7),filt=null,sample=false,off=[],last=[],chain=Promise.resolve(),editing=null;
+let plans=[],col=null,state='wait',DEF=Object.keys(CATS).filter(c=>c!=='수입'&&c!=='기타'),S={learn:[],list:[...DEF],map:[],budget:0},setOk=false,rows=[],prevRows=[],sel=today(),ym=sel.slice(0,7),filt=null,sample=false,off=[],last=[],chain=Promise.resolve(),editing=null;
 const live=new Map(),allCats=()=>[...S.list,'기타','수입'],mapCat=c=>allCats().includes(c)?c:S.map.find(m=>m.f===c)?.t||'기타';
 const opts=c=>[...new Set([...allCats(),c])].map(x=>`<option${x===c?' selected':''}>${esc(x)}</option>`).join('');
 const shift=(m,n)=>{const[y,k]=m.split('-').map(Number);return iso(new Date(y,k-1+n,1)).slice(0,7)};
@@ -237,12 +254,21 @@ const ready=(async()=>{try{const[db,user]=await Promise.all([claude.use('db'),cl
   const first=await Promise.race([col.where('date','>','').limit(1).get(),new Promise((_,r)=>setTimeout(r,12000,{code:'timeout'}))]).catch(()=>null);
   sample=!!first&&first.empty&&!first.metadata.fromCache;state='ok';
   col.doc('_settings').onSnapshot(s=>{if(!s.metadata.fromCache)setOk=true;if(s.exists){const d=s.data();S={learn:[...(d.learn||[])],list:[...(d.list||DEF)],map:[...(d.map||[])],budget:+d.budget||0};draw()}},()=>{});
+  col.where('g','>','').onSnapshot(s=>{plans=s.docs.map(d=>({...d.data(),id:d.id}));draw()},()=>{});
   watch()}catch(e){state='none';sample=true;watch()}})();
 function watch(){off.forEach(f=>f());off=[];rows=[];prevRows=[];if(!col||sample){rows=sample?exFor(ym):[];draw();return}
  const m=ym,sub=(k,cb)=>off.push(col.where('date','>=',k+'-01').where('date','<=',k+'-31').onSnapshot(s=>{if(m!==ym)return;cb(s.docs.map(d=>({...d.data(),id:d.id})).filter(e=>e.amount>0));draw()},()=>{$('note').textContent='내역을 불러오지 못했어요. 앱을 다시 열어 주세요.'}));
  sub(m,x=>rows=x);sub(shift(m,-1),x=>prevRows=x);draw()}
 const saveSet=()=>{const body=JSON.parse(JSON.stringify(S));return chain=chain.catch(()=>{}).then(()=>{if(!setOk)throw 0;return col.doc('_settings').set(body)})};
-const body=e=>({date:e.date,amount:e.amount,memo:e.memo,cat:e.cat,at:e.at||Date.now()});
+/* 할부 회차는 같은 g로 묶인 보통 기록이다. i번째/n번, tot은 전체 금액 */
+const body=e=>({date:e.date,amount:e.amount,memo:e.memo,cat:e.cat,at:e.at||Date.now(),...(e.g&&{g:e.g,i:+e.i,n:+e.n,tot:+e.tot})});
+const monthOn=(s,k)=>{const d=toD(s),l=new Date(d.getFullYear(),d.getMonth()+k+1,0).getDate();return iso(new Date(d.getFullYear(),d.getMonth()+k,Math.min(d.getDate(),l)))};
+/* 나누어 떨어지지 않는 돈은 첫 회차에 더한다 */
+const split=({date,tot,n,memo,cat,at},g)=>{const q=Math.floor(tot/n);return Array.from({length:n},(_,k)=>({id:g+'-'+(k+1),date:monthOn(date,k),amount:k?q:tot-q*(n-1),memo,cat,at,g,i:k+1,n,tot}))};
+const planOf=async g=>(await col.where('g','==',g).get()).docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.i-b.i);
+async function putPlan(p,g){const at=p.at||Date.now();g=g||at.toString(36)+Math.random().toString(36).slice(2,7);const l=split({...p,at},g);for(const e of l)await col.doc(e.id).set(body(e));if(sample){sample=false;watch()}return l}
+async function dropIds(ids){for(const id of ids)await col.doc(id).delete()}
+async function patchPlan(g,ch){const l=await planOf(g);for(const e of l)await col.doc(e.id).set(body({...e,...ch}));const h=l[0]&&{...l[0],...ch};if(h)for(const e of l)live.get(e.id)?.(h);return h}
 async function put(e){e.at=e.at||Date.now();e.id=e.id||e.at.toString(36)+Math.random().toString(36).slice(2,7);await col.doc(e.id).set(body(e));if(sample){sample=false;watch()}live.get(e.id)?.(e);return e}
 function learn(memo,cat){const k=squash(memo);if(k.length<2||k===squash(cat)||!setOk)return;S.learn=[...S.learn.filter(x=>x.k!==k),{k,c:cat}].slice(-300);saveSet().catch(()=>{})}
 async function can(){await Promise.race([ready,new Promise(r=>setTimeout(r,15000))]);return state==='ok'}
@@ -260,12 +286,20 @@ function draw(){const now=today(),[y,m]=ym.split('-').map(Number),sd=toD(sel);
   h+=`<button data-d="${k}" class="${c}" aria-label="${nice(k)} ${v?fmt(v)+'원':'기록 없음'}"${k===sel?' aria-current="date"':''}><u>${d}</u><small>${v?sh(v):inc.has(k)?'수입':''}</small></button>`}
  const f=document.activeElement?.dataset?.d;$('cal').innerHTML=h;if(f)$('cal').querySelector(`[data-d="${f}"]`)?.focus({preventScroll:true});
  $('dh').textContent=nice(sel);
- $('list').innerHTML=day.sort((a,b)=>(a.at||0)-(b.at||0)).map(e=>`<button data-id="${esc(e.id)}"><span><b>${esc(e.memo)}</b><span>${esc(e.cat)}</span></span><strong>${esc(signed(e))}</strong></button>`).join('')||'<p>이날은 기록이 없어요.</p>';
+ $('list').innerHTML=day.sort((a,b)=>(a.at||0)-(b.at||0)).map(e=>`<button data-id="${esc(e.id)}"><span><b>${esc(e.memo)}</b><span>${esc(e.cat)}${e.g?` · 할부 ${+e.i}/${+e.n}`:''}</span></span><strong>${esc(signed(e))}</strong></button>`).join('')||'<p>이날은 기록이 없어요.</p>';
  const o=outs(rows),t=sum(o),inn=sum(ins(rows)),p=sum(outs(prevRows)),left=S.budget-t;
  $('mh').textContent=m+'월 지출';$('tot').textContent=fmt(t)+'원';
  $('note').textContent=[S.budget?(left>=0?`예산 ${sh(S.budget)}원 중 ${fmt(left)}원 남음`:`예산보다 ${fmt(-left)}원 더 씀`):'',inn?`수입 ${fmt(inn)}원`:'',p?`지난달 전체 ${fmt(p)}원`:''].filter(Boolean).join(' · ')||(state==='wait'?'불러오는 중이에요.':'');
+ drawPlans();
  const cs={};for(const e of o)cs[e.cat]=(cs[e.cat]||0)+e.amount;const L=Object.entries(cs).sort((a,b)=>b[1]-a[1]);
  $('cats').innerHTML=L.map(([c,v])=>`<button data-c="${esc(c)}" class="${c===filt?'on':''}" aria-pressed="${c===filt}"><span>${esc(c)}</span><span>${fmt(v)}원</span><em style="--w:${v/L[0][1]*100}%"></em></button>`).join('')}
+/* 보고 있는 달을 기준으로 진행 중인 할부 */
+function planNow(m){const G={};for(const e of plans)(G[e.g]=G[e.g]||[]).push(e);
+ return Object.values(G).map(l=>{l.sort((a,b)=>a.i-b.i);const now=l.find(e=>e.date.slice(0,7)===m),rest=l.filter(e=>e.date.slice(0,7)>m);return{l,now,rest,left:sum(rest)}}).filter(p=>p.now).sort((a,b)=>b.left-a.left)}
+function drawPlans(){const P=planNow(ym);$('hal').hidden=!P.length;if(!P.length)return;
+ $('hs').textContent=`${+ym.slice(5)}월에 ${fmt(P.reduce((t,p)=>t+p.now.amount,0))}원, 다음 달부터 ${fmt(P.reduce((t,p)=>t+p.left,0))}원 남음`;
+ $('hl').innerHTML=P.map(({l,now,rest,left})=>`<button class="pl" data-p="${esc(now.id)}"><b>${esc(now.memo)}</b><strong>${fmt(now.amount)}원</strong><span>${+now.i}/${+now.n}회차${rest.length?`, ${+rest[rest.length-1].date.slice(0,4)}년 ${+rest[rest.length-1].date.slice(5,7)}월까지`:', 마지막'}</span><span>${left?fmt(left)+'원 남음':'이번에 끝나요'}</span><em style="--w:${now.i/now.n*100}%"></em></button>`).join('')}
+$('hl').onclick=e=>{const b=e.target.closest('[data-p]');if(b)edit(plans.find(x=>x.id===b.dataset.p))};
 function go(d){sel=d;const k=d.slice(0,7);if(k!==ym){ym=k;filt=null;watch()}else draw()}
 const move=n=>{const k=shift(ym,n),t=today();go(k===t.slice(0,7)?t:k+'-01')};
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('now').onclick=()=>go(today());
@@ -278,18 +312,37 @@ function tab(h){$('hist').hidden=!h;$('chat').hidden=$('bar').hidden=h;$('t1').s
 $('t1').onclick=()=>tab(false);$('t2').onclick=()=>tab(true);
 
 /* 수정 창 */
-function edit(e){editing=e;$('et').textContent=e.id?'기록 수정':'기록 추가';$('ea').value=e.amount?fmt(e.amount):'';$('em').value=e.memo||'';$('ed').value=e.date;$('ec').innerHTML=opts(e.cat||'식비')+'<option value="+">새로 만들기</option>';$('en').value='';$('nl').hidden=true;$('err').hidden=true;$('del').hidden=!e.id;$('dlg').showModal()}
+const KS=[1,...Array.from({length:23},(_,i)=>i+2),30,36,48,60];
+const preview=()=>{const t=+$('ea').value.replace(/\D/g,''),n=+$('ek').value,inc=$('ec').value==='수입';$('ek').disabled=inc;$('eat').textContent=n>1&&!inc?'전체 금액':'금액';
+ const q=Math.floor(t/n);$('pv').textContent=n>1&&t>=n&&!inc?`매달 ${fmt(q)}원씩 ${n}번${t-q*n?` (첫 달은 ${fmt(t-q*(n-1))}원)`:''}`:''};
+function edit(e){editing=e;const n=e.g?+e.n:1,later=e.g?plans.filter(x=>x.g===e.g&&x.i>e.i):[];const first=e.g?plans.find(x=>x.g===e.g&&+x.i===1)||e:e;
+ $('et').textContent=e.g?'할부 수정':e.id?'기록 수정':'기록 추가';$('ea').value=e.amount?fmt(e.g?e.tot:e.amount):'';$('em').value=e.memo||'';$('ed').value=first.date;
+ $('ek').innerHTML=[...new Set([...KS,n])].sort((a,b)=>a-b).map(k=>`<option value="${k}"${k===n?' selected':''}>${k===1?'한 번에':k+'개월 할부'}</option>`).join('');
+ $('ec').innerHTML=opts(e.cat||'식비')+'<option value="+">새로 만들기</option>';$('en').value='';$('nl').hidden=true;$('err').hidden=true;$('del').hidden=!e.id;$('del').textContent=e.g?'전체 삭제':'삭제';delete $('del').dataset.sure;
+ $('pay').hidden=!later.length;$('pay').textContent=`남은 ${later.length}번 ${+e.date.slice(5,7)}월에 한꺼번에 갚기`;delete $('pay').dataset.sure;preview();$('dlg').showModal()}
+$('ek').onchange=preview;
+$('pay').onclick=async()=>{const b=$('pay'),e=editing;try{const l=await planOf(e.g),rest=l.filter(x=>x.i>e.i),t=sum(rest);
+ if(!b.dataset.sure){b.dataset.sure=1;b.textContent=`${fmt(t)}원을 더해 갚기, 한 번 더 누르기`;return}
+ const now=l.find(x=>x.id===e.id);for(const x of l)if(x.i<=e.i)await col.doc(x.id).set(body({...x,n:+e.i,amount:x.id===now.id?x.amount+t:x.amount}));await dropIds(rest.map(x=>x.id));$('dlg').close()}catch{bad('저장하지 못했어요. 다시 눌러 주세요.')}};
 const bad=t=>{$('err').textContent=t;$('err').hidden=false};
-$('ec').onchange=()=>{$('nl').hidden=$('ec').value!=='+';if(!$('nl').hidden)$('en').focus()};
-$('ea').oninput=()=>{const v=$('ea').value.replace(/\D/g,'').slice(0,11);$('ea').value=v?fmt(+v):''};
+$('ec').onchange=()=>{$('nl').hidden=$('ec').value!=='+';if(!$('nl').hidden)$('en').focus();preview()};
+$('ea').oninput=()=>{const v=$('ea').value.replace(/\D/g,'').slice(0,11);$('ea').value=v?fmt(+v):'';preview()};
 $('no').onclick=()=>$('dlg').close();
 const EXM='예시 기록이라 바꿀 수 없어요. 채팅에 첫 기록을 남겨 보세요.';
-$('del').onclick=async()=>{if(String(editing.id).startsWith('ex'))return bad(EXM);try{await col.doc(editing.id).delete();live.get(editing.id)?.(null);$('dlg').close()}catch{bad('지우지 못했어요. 다시 눌러 주세요.')}};
+$('del').onclick=async()=>{if(String(editing.id).startsWith('ex'))return bad(EXM);try{if(editing.g){const b=$('del'),l=await planOf(editing.g);if(!b.dataset.sure){b.dataset.sure=1;b.textContent=`${l.length}번 모두 삭제`;return}await dropIds(l.map(x=>x.id));l.forEach(x=>live.get(x.id)?.(null))}
+ else{await col.doc(editing.id).delete();live.get(editing.id)?.(null)}$('dlg').close()}catch{bad('지우지 못했어요. 다시 눌러 주세요.')}};
 $('ef').onsubmit=async ev=>{ev.preventDefault();const amount=+$('ea').value.replace(/\D/g,'');let cat=$('ec').value;
  if(String(editing.id).startsWith('ex'))return bad(EXM);if(!amount)return bad('금액을 적어 주세요.');if(!$('ed').value)return bad('날짜를 골라 주세요.');
  if(cat==='+'){cat=$('en').value.trim();if(!cat)return bad('새 카테고리 이름을 적어 주세요.')}
  if(!await can())return bad('이 브라우저에서는 저장할 수 없어요. 시크릿 모드라면 일반 창에서 열어 주세요.');
- try{if(!allCats().includes(cat)){S.list.push(cat);await saveSet()}const memo=$('em').value.trim()||cat,ch=editing.id&&editing.cat!==cat;const e=await put({...editing,date:$('ed').value,amount,memo,cat});if(ch)learn(memo,cat);$('dlg').close();if(!$('hist').hidden)go(e.date)}catch{bad('저장하지 못했어요. 다시 눌러 주세요.')}};
+ try{if(!allCats().includes(cat)){S.list.push(cat);await saveSet()}const memo=$('em').value.trim()||cat,ch=editing.id&&editing.cat!==cat,n=cat==='수입'?1:+$('ek').value,date=$('ed').value,old=editing;
+ if(n>1&&amount<n)return bad('할부 개월 수보다 큰 금액을 적어 주세요.');let e;
+ if(old.g||n>1){const l=old.g?await planOf(old.g):[],h=l[0];
+  if(h&&n===+h.n&&amount===+h.tot&&date===h.date){await patchPlan(old.g,{memo,cat});e={date:old.date}}
+  else{const paint=live.get(old.g?h?.id:old.id);if(n>1){const nl=await putPlan({date,tot:amount,n,memo,cat,at:old.at},old.g);await dropIds(l.filter(x=>x.i>n).map(x=>x.id));if(!old.g&&old.id)await dropIds([old.id]);e=nl[0];if(paint){nl.forEach(x=>live.set(x.id,paint));paint(e)}}
+   else{const id=h.id;await dropIds(l.slice(1).map(x=>x.id));e={id,date,amount,memo,cat,at:old.at};await put(e)}}}
+ else e=await put({...old,date,amount,memo,cat});
+ if(ch)learn(memo,cat);$('dlg').close();if(!$('hist').hidden)go(e.date)}catch{bad('저장하지 못했어요. 다시 눌러 주세요.')}};
 $('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)edit(rows.find(r=>r.id===b.dataset.id))};
 $('add').onclick=()=>edit({date:sel});
 
@@ -319,13 +372,13 @@ function say(t,cls='bot t'){const d=document.createElement('div');d.className=cl
 function card(list){const d=document.createElement('div');d.className='bot';
  for(const e0 of list){let e=e0;const r=document.createElement('div');r.className='it';
   const paint=n=>{if(!n){r.innerHTML=`<span class="mute">${esc(e.memo)} 기록을 지웠어요.</span>`;if(!d.querySelector('select'))d.querySelector('.acts')?.remove();return}
-   e=n;r.innerHTML=`<div class="r"><b>${esc(e.memo)}</b><span class="a">${esc(signed(e))}</span></div><div class="m"><select aria-label="카테고리">${opts(e.cat)}</select><span class="mute">${nice(e.date)}</span></div>`;
-   r.querySelector('select').onchange=async v=>{const cat=mapCat(v.target.value),was=e;try{await put({...e,cat});learn(e.memo,cat)}catch{paint(was);say('카테고리를 바꾸지 못했어요. 다시 골라 주세요.')}}};
+   e=n;r.innerHTML=`<div class="r"><b>${esc(e.memo)}</b><span class="a">${e.g?'월 '+fmt(Math.floor(e.tot/e.n))+'원':esc(signed(e))}</span></div>${e.g?`<div class="mute">전체 ${fmt(e.tot)}원, ${+e.n}개월 할부<br>${+e.date.slice(0,4)}년 ${+e.date.slice(5,7)}월부터 ${+monthOn(e.date,e.n-1).slice(0,4)}년 ${+monthOn(e.date,e.n-1).slice(5,7)}월까지</div>`:''}<div class="m"><select aria-label="카테고리">${opts(e.cat)}</select><span class="mute">${nice(e.date)}</span></div>`;
+   r.querySelector('select').onchange=async v=>{const cat=mapCat(v.target.value),was=e;try{e.g?await patchPlan(e.g,{cat}):await put({...e,cat});learn(e.memo,cat)}catch{paint(was);say('카테고리를 바꾸지 못했어요. 다시 골라 주세요.')}}};
   r.edit=()=>edit(e);live.set(e.id,paint);d.append(r);paint(e)}
  const a=document.createElement('div');a.className='acts';a.innerHTML='<button>캘린더에서 보기</button>'+(list.length===1?'<button>수정</button>':'')+'<button>취소</button>';
- const b=a.children;b[0].onclick=()=>{go(list[0].date);tab(true);$('hist').scrollTo(0,0)};if(list.length===1)b[1].onclick=()=>d.querySelector('.it').edit();b[b.length-1].onclick=()=>undo(list.map(e=>e.id));
+ const b=a.children;b[0].onclick=()=>{go(list[0].date);tab(true);$('hist').scrollTo(0,0)};if(list.length===1)b[1].onclick=()=>d.querySelector('.it').edit();b[b.length-1].onclick=()=>undo(list.map(e=>e.id),d);
  d.append(a);$('log').append(d);down()}
-async function undo(ids){try{for(const id of ids){await col.doc(id).delete();live.get(id)?.(null)}if(last===ids||ids.some(i=>last.includes(i)))last=[]}catch{say('취소하지 못했어요. 다시 해 주세요.')}}
+async function undo(ids){try{const all=[];for(const id of ids){const g=plans.find(p=>p.id===id)?.g;all.push(...(g?(await planOf(g)).map(x=>x.id):[id]))}for(const id of all){await col.doc(id).delete();live.get(id)?.(null)}if(last===ids||ids.some(i=>last.includes(i)))last=[]}catch{say('취소하지 못했어요. 다시 해 주세요.')}}
 async function ask(t){const n=new Date(),T=iso(n),w=(n.getDay()+6)%7;let a=T.slice(0,7)+'-01',b=T.slice(0,7)+'-31',nm='이번 달';
  const[x,ds]=markDates(t.replace(/(지난|저번)\s?달/g,'@').replace(/(지난|저번)\s?주(?!\s?.요일)/g,'#'),n);
  if(/@/.test(x)){const k=shift(T.slice(0,7),-1);a=k+'-01';b=k+'-31';nm='지난달'}else if(/#/.test(x)){a=iso(plus(n,-w-7));b=iso(plus(n,-w-1));nm='지난주'}
@@ -337,6 +390,8 @@ async function ask(t){const n=new Date(),T=iso(n),w=(n.getDay()+6)%7;let a=T.sli
  const what=c||key;if(!l.length)return say(`${nm}${what?' '+what:''} 기록은 없어요.`);
  const by={};l.forEach(e=>by[e.cat]=(by[e.cat]||0)+e.amount);
  say(`${nm}${what?' '+what:' 지출'} ${fmt(sum(l))}원, ${l.length}건이에요.`+(what?'':'\n'+Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([c,v])=>`${c} ${fmt(v)}원`).join('\n')))}
+function planSay(){const m=today().slice(0,7),P=planNow(m);if(!P.length)return say('이번 달에 내는 할부가 없어요. "노트북 120만원 12개월 할부"처럼 적으면 달마다 나눠 적어요.');
+ say(`이번 달 할부 ${fmt(P.reduce((t,p)=>t+p.now.amount,0))}원, 다음 달부터 ${fmt(P.reduce((t,p)=>t+p.left,0))}원 남았어요.\n`+P.map(p=>`${p.now.memo} ${p.now.i}/${p.now.n}회차, ${p.left?fmt(p.left)+'원 남음':'이번에 끝나요'}`).join('\n'))}
 async function send(){const t=$('say').value.trim();if(!t)return;$('say').value='';size();$('say').dispatchEvent(new Event('input',{bubbles:true}));$('hello').hidden=true;say(t,'me');
  const back=()=>{if(!$('say').value){$('say').value=t;size()}};
  try{
@@ -346,20 +401,21 @@ async function send(){const t=$('say').value.trim();if(!t)return;$('say').value=
   if(/^카테고리\s?(편집|수정|관리|설정|변경|추가|삭제)\S*$/.test(t)){manage();return}
   const items=parse(t,new Date(),[...S.learn,...S.list.filter(c=>!DEF.includes(c)).map(c=>({k:squash(c),c}))],allCats().flatMap(c=>[...new Set([c,...c.split('·')])].map(n=>[n,c,n===c])));for(const e of items)e.cat=mapCat(e.cat);
   if(/예산/.test(t)&&items.length===1){S.budget=items[0].amount;await saveSet();draw();return say(`한 달 예산을 ${fmt(S.budget)}원으로 정했어요. 내역 탭에 남은 금액이 보여요.`)}
+  if(!items.length&&/할부/.test(t))return planSay();
   if(!items.length){if(/얼마|합계|총|통계|내역/.test(t))return await ask(t);back();return say(/달러|엔화|유로|\$/.test(t)?'원화 금액으로 적어 주세요. 예: 해외직구 3만원':'금액을 못 찾았어요. "커피 4500원"처럼 금액을 같이 적어 주세요.')}
-  const done=[];try{for(const e of items)done.push(await put(e))}finally{if(done.length){last=done.map(e=>e.id);card(done)}}
+  const done=[];try{for(const e of items){const{inst,...x}=e;done.push(inst&&x.cat!=='수입'&&x.amount>=inst?(await putPlan({...x,tot:x.amount,n:inst}))[0]:await put(x))}}finally{if(done.length){last=done.map(e=>e.id);card(done);if(/할부/.test(t)&&!/할부금|할부값/.test(t)&&!done.some(e=>e.g))say('개월 수가 없어서 한 번에 낸 걸로 적었어요. 나눠 적으려면 수정을 누르고 결제에서 개월 수를 골라 주세요.')}}
  }catch(e){back();say(e?.code==='quota_exceeded'?'저장 공간이 가득 찼어요. 오래된 기록을 지워 주세요.':'저장하지 못한 내용이 있어요. 잠시 뒤 다시 보내 주세요.')}}
 function size(){const s=$('say');s.style.height='44px';s.style.height=Math.min(120,s.scrollHeight)+'px'}
 $('say').addEventListener('input',size);
 $('say').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();send()}});
 $('bar').onsubmit=e=>{e.preventDefault();send()};
-$('egs').innerHTML=['어제 점심 김치찌개 9천원','커피 4500원, 택시 1만 2천원','이번 달 식비 얼마 썼어?','예산 100만원'].map(x=>`<button>${x}</button>`).join('');
+$('egs').innerHTML=['어제 점심 김치찌개 9천원','커피 4500원, 택시 1만 2천원','노트북 120만원 12개월 할부','이번 달 식비 얼마 썼어?','예산 100만원'].map(x=>`<button>${x}</button>`).join('');
 $('egs').onclick=e=>{const b=e.target.closest('button');if(b){$('say').value=b.textContent;size();$('say').focus()}};
 
 /* CSV */
 let dl=null;claude.use('downloads').then(d=>{dl=d;$('csv').hidden=!d}).catch(()=>{});
 $('csv').onclick=()=>{if(sample||!rows.length)return $('note').textContent='아직 저장할 기록이 없어요.';const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
- dl.save({filename:`가계부-${ym}.csv`,data:'\ufeff날짜,구분,카테고리,내용,금액\n'+[...rows].sort((a,b)=>a.date<b.date?-1:1).map(e=>[e.date,isIn(e)?'수입':'지출',q(e.cat),q(e.memo),e.amount].join()).join('\n')}).catch(e=>{if(e.code!=='declined')$('note').textContent='파일을 저장하지 못했어요. 다시 눌러 주세요.'})};
+ dl.save({filename:`가계부-${ym}.csv`,data:'\ufeff날짜,구분,카테고리,내용,금액,할부\n'+[...rows].sort((a,b)=>a.date<b.date?-1:1).map(e=>[e.date,isIn(e)?'수입':'지출',q(e.cat),q(e.memo),e.amount,e.g?`${+e.n}개월 중 ${+e.i}회차`:''].join()).join('\n')}).catch(e=>{if(e.code!=='declined')$('note').textContent='파일을 저장하지 못했어요. 다시 눌러 주세요.'})};
 draw();
 }
 </script>
